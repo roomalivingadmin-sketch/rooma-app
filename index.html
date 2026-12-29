@@ -34,7 +34,7 @@ input,select,textarea{width:100%;margin-top:3px;background:#fff;border:1px solid
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
 input[type=checkbox]{width:auto;margin-left:8px}textarea{min-height:70px}
 .login{max-width:380px;margin:2vh auto;padding:20px}.login h2{color:var(--brand);margin-top:0}
-.authtop{display:flex;justify-content:flex-end;padding:14px 20px}.authlogo{text-align:center;margin-top:5vh}.authlogo img{width:min(300px,70vw)}
+.authtop{display:flex;justify-content:flex-end;padding:14px 20px}.authlogo{text-align:center;margin-top:5vh}.authlogo img{width:min(440px,80vw)}
 details{border-top:1px dashed var(--line);margin-top:8px;padding-top:6px}summary{cursor:pointer;color:var(--brand);font-weight:600}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;padding:10px 18px;border-radius:10px;z-index:50;max-width:90vw;box-shadow:0 6px 20px #0004}
 .toast.bad{background:var(--bad)}.mu{color:var(--mu)}.big{font-size:20px;color:var(--brand)}
@@ -46,6 +46,23 @@ img.ann{max-width:100%;border-radius:8px;margin-top:6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chip{background:var(--soft);border-radius:8px;padding:4px 11px;font-size:13px;color:var(--mu)}.chip b{color:var(--tx);font-weight:600}.chip.ok b{color:var(--ok)}.chip.bad b{color:var(--bad)}
 .acts{display:flex;flex-wrap:wrap;gap:12px 30px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
 .ag small{display:block;font-size:12px;color:var(--mu);margin-bottom:5px;font-weight:700;letter-spacing:.4px}.ab{display:flex;flex-wrap:wrap;gap:6px}
+/* v5.1 larger layout */
+body{font-size:16px}
+header{padding:8px 28px;gap:18px}
+.brand img{height:76px}
+nav button{font-size:17px;padding:16px 16px 12px}
+.lang button{font-size:14px;padding:7px 16px}
+main{max-width:1600px;padding:28px 32px}
+.card{padding:22px;margin-bottom:18px}
+.grid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.kpi{padding:22px 24px}.kpi small{font-size:15px}.kpi div{font-size:38px}
+.room{padding:18px 20px;margin-top:16px}
+.chip{font-size:14px;padding:6px 13px}
+.acts{gap:16px 44px;margin-top:16px;padding-top:16px}
+.ag small{font-size:13px}.ab{gap:9px}
+.ab button,.row button,button.b,button.g,button.ghost{font-size:15px;padding:9px 16px}
+table td,table th{padding:11px 10px}
+@media(max-width:700px){.brand img{height:54px}header{padding:6px 12px}main{padding:16px}.kpi div{font-size:30px}nav button{font-size:15px;padding:12px 10px 9px}}
 @media print{body{background:#fff}header,nav,.no-print{display:none!important}main{padding:0;max-width:none}.rep{padding:0;border:0;box-shadow:none}}
 </style></head><body><div id="app"></div>
 <script src="config.js"></script>
