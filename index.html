@@ -63,6 +63,11 @@ main{max-width:1600px;padding:28px 32px}
 .ab button,.row button,button.b,button.g,button.ghost{font-size:15px;padding:9px 16px}
 table td,table th{padding:11px 10px}
 @media(max-width:700px){.brand img{height:54px}header{padding:6px 12px}main{padding:16px}.kpi div{font-size:30px}nav button{font-size:15px;padding:12px 10px 9px}}
+.hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,var(--brand),var(--brand2));color:#fff;border-radius:16px;padding:26px 30px;margin-bottom:18px}
+.hero .hi{font-size:26px;font-weight:700}.hero .hs{font-size:18px;margin-top:6px}.hero .hs2{opacity:.8;margin-top:2px}
+.hero button.pay{background:var(--accent);border-color:var(--accent);font-size:17px;padding:13px 26px}
+.tk{margin-bottom:18px}.tg{display:grid;grid-template-columns:3fr 2fr;gap:18px;align-items:start}.ct{font-size:18px;color:var(--brand)}
+@media(max-width:860px){.tg{grid-template-columns:1fr}.hero{padding:20px}.hero .hi{font-size:22px}}
 @media print{body{background:#fff}header,nav,.no-print{display:none!important}main{padding:0;max-width:none}.rep{padding:0;border:0;box-shadow:none}}
 </style></head><body><div id="app"></div>
 <script src="config.js"></script>
@@ -157,7 +162,7 @@ T.props=async()=>{const ps=await call(sb.from('properties').select('*,rooms(*,le
   const ch=(lab,val,st)=>`<span class="chip ${st||''}">${lab} <b>${val}</b></span>`;
   const gp=(lab,btns)=>btns.trim()?`<div class="ag"><small>${lab}</small><div class="ab">${btns}</div></div>`:'';
   return `<div class="card"><div class="ph"><b class="big">${esc(p.unit)}</b><span class="chip">屋主 <b>${esc(p.owner_name)} ${esc(p.owner_phone||'')} ${esc(p.owner_email||'')}</b></span><span class="chip">ROOMA 管理费 <b>${p.fee_pct}% + ${rm(p.fee_fix)}</b></span><span class="chip">逾期费归 <b>${p.late_to_owner?'屋主':'ROOMA'}</b></span></div>
-  <div class="row"><button class="g" data-a="editProp" data-id="${p.id}">编辑屋主资料</button><button class="g" data-a="addRoom" data-id="${p.id}">＋ 新增房间</button>${(p.owner_docs||[]).map((x,i)=>`<button class="g" data-a="doc" data-p="${esc(x)}">屋主证件 ${i+1}</button>`).join('')}</div>
+  <div class="row"><button class="g" data-a="editProp" data-id="${p.id}">编辑屋主资料</button><button class="g" data-a="addRoom" data-id="${p.id}">＋ 新增房间</button><button class="r" data-a="delProp" data-id="${p.id}">${L('删除房源','Delete property')}</button>${(p.owner_docs||[]).map((x,i)=>`<button class="g" data-a="doc" data-p="${esc(x)}">屋主证件 ${i+1}</button>`).join('')}</div>
   ${rs.map(r=>{const l=(r.leases||[]).find(x=>['pending','signed','active'].includes(x.status));
    const need=l&&l.booking_paid&&(!l.deposit_paid||(l.contract_fee>0&&!l.contract_paid)||(l.bedsheet_fee>0&&!l.bedsheet_paid)||(l.pillow_fee>0&&!l.pillow_paid));
    const st=(fee,paid)=>Number(fee)>0?(paid?'ok':'bad'):'';const mk=(fee,paid)=>Number(fee)>0?(paid?' ✓':' ✗'):'';
@@ -169,7 +174,7 @@ T.props=async()=>{const ps=await call(sb.from('properties').select('*,rooms(*,le
     gp('收款',(!l.booking_paid?`<button class="b" data-a="booking" data-id="${l.id}">核实订金</button>`:'')+(need?`<button class="b" data-a="movein" data-id="${l.id}">收入住费用</button>`:'')+(l.status==='active'?`<button class="g" data-a="aircon" data-id="${l.id}">冷气充值</button>`:''))+
     gp('租客与合同',`<button class="g" data-a="invite" data-id="${l.tenant_id}">一次性注册连结</button><button class="g" data-a="contract" data-id="${l.id}">生成合同</button>`+(l.tenants.id_docs||[]).map((x,i)=>`<button class="g" data-a="doc" data-p="${esc(x)}">租客证件 ${i+1}</button>`).join(''))+
     gp('租约',(l.status!=='active'?`<button class="b" data-a="activate" data-id="${l.id}">确认签约并启用</button>`:'')+`<button class="g" data-a="editLease" data-id="${l.id}">改租约</button>`+(l.status==='active'&&l.deposit_paid?`<button class="g" data-a="refund" data-id="${l.id}">退押金并结束租约</button>`:'')+`<button class="r" data-a="endLease" data-id="${l.id}">结束租约（不退押金）</button>`)}
-   ${gp('房间',`<button class="g" data-a="editRoom" data-id="${r.id}">改房间</button>`)}
+   ${gp('房间',`<button class="g" data-a="editRoom" data-id="${r.id}">改房间</button>`+(!l?`<button class="r" data-a="delRoom" data-id="${r.id}">${L('删除房间','Delete room')}</button>`:''))}
    </div></div>`}).join('')}</div>`}).join('')||'<p class="mu">尚未有房源</p>';
  window._ps=ps};
 const A={};
@@ -182,6 +187,17 @@ A.editProp=async el=>{const p=window._ps.find(x=>x.id===el.dataset.id);const v=a
  if(v.docs.length>2)return toast('证件最多 2 个档案',1);const{docs,...row}=v;if(docs.length){const paths=[];for(const f of docs)paths.push(await up('docs','owners/'+p.id,f));row.owner_docs=paths}
  await call(sb.from('properties').update(row).eq('id',p.id));toast('已储存');go('props')};
 A.addRoom=async el=>{const v=await ask('新增房间',[{k:'name',l:'房间名（例：Room A）',r:1},{k:'rent',l:'月租 RM',t:'number',r:1,s:'0.01'},{k:'occupancy',l:'人数',t:'select',o:[['single','单人（床单 RM25）'],['double','双人（床单 RM30）']]}]);if(!v)return;v.property_id=el.dataset.id;await call(sb.from('rooms').insert(v));go('props')};
+A.delProp=async el=>{const p=window._ps.find(x=>x.id===el.dataset.id);
+ if(!confirm(L(`确定删除房源“${p.unit}”？\n\n会一併删除：${p.rooms.length} 个房间、屋主资料、这个房源的支出与月结设定。不能恢復。\n（已经有租约的房源不能删除。）`,`Delete property "${p.unit}"?\n\nThis also deletes: ${p.rooms.length} room(s), the owner details, and this property's expenses and monthly settings. This cannot be undone.\n(Properties that already have tenancies cannot be deleted.)`)))return;
+ const{error}=await sb.rpc('delete_property',{p_id:p.id});
+ if(error)return toast(/HASLEASE/.test(error.message)?L('这个房源已经有租约纪录，不能删除。请先结束租约；有帐目的房源要保留。','This property already has tenancy records and cannot be deleted. End the tenancies first; properties with accounts must be kept.'):L('删除失败：','Delete failed: ')+error.message,1);
+ try{if((p.owner_docs||[]).length)await sb.storage.from('docs').remove(p.owner_docs)}catch(e){}
+ toast(L('已删除房源','Property deleted'));go('props')};
+A.delRoom=async el=>{const r=window._ps.flatMap(p=>p.rooms).find(x=>x.id===el.dataset.id);
+ if(!confirm(L(`确定删除房间“${r.name}”？不能恢復。`,`Delete room "${r.name}"? This cannot be undone.`)))return;
+ const{error}=await sb.rpc('delete_room',{p_id:r.id});
+ if(error)return toast(/HASLEASE/.test(error.message)?L('这个房间有过租约纪录，不能删除。','This room has tenancy records and cannot be deleted.'):L('删除失败：','Delete failed: ')+error.message,1);
+ toast(L('已删除房间','Room deleted'));go('props')};
 A.editRoom=async el=>{const r=window._ps.flatMap(p=>p.rooms).find(x=>x.id===el.dataset.id);const v=await ask('改房间',[{k:'name',l:'房间名',v:r.name,r:1},{k:'rent',l:'月租 RM',t:'number',v:r.rent,s:'0.01',r:1},{k:'occupancy',l:'人数',t:'select',v:r.occupancy,o:[['single','单人'],['double','双人']]},{k:'status',l:'状态',t:'select',v:r.status,o:[['available','空房'],['reserved','已预订'],['occupied','已入住']]}]);if(!v)return;await call(sb.from('rooms').update(v).eq('id',r.id));go('props')};
 A.newTenant=async el=>{const r=window._ps.flatMap(p=>p.rooms).find(x=>x.id===el.dataset.id);
  const v=await ask('新增租客并建立租约 · '+r.name,[{k:'full_name',l:'租客姓名（依身份证）',r:1},{k:'phone',l:'手机号码（日后登入用）',r:1},{k:'ids',l:'身份证（1 个 PDF 或 2 张照片）',t:'file',m:1},{k:'start_date',l:'租期开始',t:'date',v:today(),r:1},{k:'end_date',l:'租期结束',t:'date',r:1},{k:'rent',l:'月租 RM',t:'number',v:r.rent,s:'0.01',r:1},{k:'due_day',l:'每月缴租日（1–31）',t:'number',v:1,r:1},{k:'commission',l:'中介佣金 RM（当月出租才扣屋主）',t:'number',v:0,s:'0.01'},{k:'bedsheet_fee',l:'床单费 RM',t:'number',v:BED[r.occupancy],s:'0.01'},{k:'pillow_fee',l:'枕头费 RM（不需要填 0）',t:'number',v:0,s:'0.01'},{k:'contract_fee',l:'合同费 RM',t:'number',v:0,s:'0.01'}]);if(!v)return;
@@ -282,11 +298,19 @@ T.mnt=async()=>{const m=await call(sb.from('maintenance').select('*,tenants(full
 async function tenantShell(){$('#app').innerHTML=`<header>${brand()}<nav></nav><div class="hr">${langSw()}<button class="g" onclick="out()">登出</button></div></header><main id="main"><p class="mu">载入中…</p></main>`;
  const[l,t,bills,subs,ann,mn]=await Promise.all([call(sb.rpc('my_lease')),call(sb.from('tenants').select('id,full_name').maybeSingle()),call(sb.from('bills').select('*').order('period')),call(sb.from('submissions').select('*').order('created_at',{ascending:false})),call(sb.from('announcements').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false})),call(sb.from('maintenance').select('*').order('created_at',{ascending:false}))]);
  window._t={t,bills,subs};const pend=new Set(subs.filter(s=>s.status==='pending').map(s=>s.bill_id));
- $('#main').innerHTML=`<div class="card"><h3 style="margin-top:0">${L('你好，','Hello, ')}${esc(t?.full_name||'')}</h3>${l?`<div>${esc(l.unit)} · ${esc(l.room)} ｜ ${fd(l.start_date)} – ${fd(l.end_date)} ｜ ${L('月租','Rent')} ${rm(l.rent)} ｜ ${dueTxt(l.due_day)}</div><div class="mu">${L('逾期次日起每日 3%，最多 7 天。','Late fee: 3% of the monthly rent per day from the day after the due date, up to 7 days.')}</div>`:'<div class="mu">目前没有进行中的租约。</div>'}</div>
- <div class="card"><div class="row" style="margin:0"><b>我的帐单</b><button class="b" data-a="pay">提交付款</button></div><table><tr><th>月份</th><th>到期</th><th class="num">金额</th><th>状态</th></tr>${bills.map(b=>{const late=b.status==='unpaid'&&b.due_date<today();return `<tr><td>${ym(b.period)}</td><td>${fd(b.due_date)}</td><td class="num">${rm(b.amount)}${late?`<div class="mu">${L('逾期费预计','Estimated late fee')} ${rm(lf(b.amount,b.due_date,today()))}</div>`:''}</td><td>${b.status==='paid'?'<span class="tag ok">已付</span>':pend.has(b.id)?'<span class="tag go">待核实</span>':late?'<span class="tag bad">逾期</span>':'<span class="tag">未付</span>'}</td></tr>`}).join('')||'<tr><td colspan=4 class="mu">暂无帐单</td></tr>'}</table>
- ${subs.filter(s=>s.status==='rejected').slice(0,3).map(s=>`<div class="mu" style="margin-top:6px">${L('退回：','Rejected: ')}${esc(s.reason||'')}</div>`).join('')}</div>
- <div class="card"><div class="row" style="margin:0"><b>报修</b><button class="g" data-a="fix">提交维修</button></div>${mn.map(m=>`<div class="mu">${fd(m.created_at)} ${esc(m.issue)} — ${({open:'待处理',working:'处理中',done:'完成'})[m.status]}</div>`).join('')}</div>
- ${ann.map(x=>`<div class="card"><span class="tag go">${x.kind==='ad'?'广告':'公告'}</span> <b>${esc(x.title)}</b><div>${esc(x.body||'')}</div>${x.image_path?`<img class="ann" src="${sb.storage.from('announcements').getPublicUrl(x.image_path).data.publicUrl}">`:''}</div>`).join('')}`}
+ const unpaid=bills.filter(b=>b.status==='unpaid');const owe=unpaid.reduce((x,b)=>x+Number(b.amount),0);const nxt=unpaid.map(b=>b.due_date).sort()[0];
+ const kp=(k,v,c)=>`<div class="kpi"><small>${k}</small><div ${c?`style="color:${c}"`:''}>${v}</div></div>`;
+ const billRows=bills.map(b=>{const late=b.status==='unpaid'&&b.due_date<today();return `<tr><td>${ym(b.period)}</td><td>${fd(b.due_date)}</td><td class="num">${rm(b.amount)}${late?`<div class="mu">${L('逾期费预计','Estimated late fee')} ${rm(lf(b.amount,b.due_date,today()))}</div>`:''}</td><td>${b.status==='paid'?'<span class="tag ok">已付</span>':pend.has(b.id)?'<span class="tag go">待核实</span>':late?'<span class="tag bad">逾期</span>':'<span class="tag">未付</span>'}</td></tr>`}).join('')||'<tr><td colspan=4 class="mu">暂无帐单</td></tr>';
+ $('#main').innerHTML=`<div class="hero"><div><div class="hi">${L('你好，','Hello, ')}${esc(t?.full_name||'')}</div>${l?`<div class="hs">${esc(l.unit)} · ${esc(l.room)}</div><div class="hs2">${fd(l.start_date)} – ${fd(l.end_date)}</div>`:'<div class="hs">目前没有进行中的租约。</div>'}</div><button class="b pay" data-a="pay">${L('提交付款','Submit payment')}</button></div>
+ ${l?`<div class="grid tk">${kp(L('月租','Monthly rent'),rm(l.rent))}${kp(L('缴租日','Rent due day'),L('每月 '+l.due_day+' 号','Day '+l.due_day))}${kp(L('未付金额','Outstanding'),rm(owe),owe>0?'var(--bad)':'var(--ok)')}${kp(L('下次到期','Next due'),nxt?fd(nxt):'—')}</div>`:''}
+ <div class="tg"><div>
+  <div class="card"><div class="row" style="margin:0 0 10px"><b class="ct">我的帐单</b></div><table><tr><th>月份</th><th>到期</th><th class="num">金额</th><th>状态</th></tr>${billRows}</table>
+  ${subs.filter(s=>s.status==='rejected').slice(0,3).map(s=>`<div class="mu" style="margin-top:8px">${L('退回：','Rejected: ')}${esc(s.reason||'')}</div>`).join('')}
+  ${l?`<div class="mu" style="margin-top:10px">${L('逾期次日起每日 3%，最多 7 天。','Late fee: 3% of the monthly rent per day from the day after the due date, up to 7 days.')}</div>`:''}</div>
+ </div><div>
+  <div class="card"><div class="row" style="margin:0 0 10px"><b class="ct">报修</b><button class="g" data-a="fix">提交维修</button></div>${mn.map(m=>`<div class="mu" style="padding:5px 0;border-bottom:1px dashed var(--line)">${fd(m.created_at)} ${esc(m.issue)} — ${({open:'待处理',working:'处理中',done:'完成'})[m.status]}</div>`).join('')||`<div class="mu">${L('没有维修纪录','No repair requests')}</div>`}</div>
+  ${ann.map(x=>`<div class="card"><span class="tag go">${x.kind==='ad'?'广告':'公告'}</span> <b>${esc(x.title)}</b><div>${esc(x.body||'')}</div>${x.image_path?`<img class="ann" src="${sb.storage.from('announcements').getPublicUrl(x.image_path).data.publicUrl}">`:''}</div>`).join('')}
+ </div></div>`}
 A.pay=async()=>{const{t,bills,subs}=window._t;const pend=new Set(subs.filter(s=>s.status==='pending').map(s=>s.bill_id));const open=bills.filter(b=>b.status==='unpaid'&&!pend.has(b.id));if(!open.length)return toast('没有需要付款的帐单');
  const v=await ask('提交付款',[{k:'bill_id',l:'月份',t:'select',o:open.map(b=>[b.id,`${ym(b.period)} · ${rm(b.amount)}`])},{k:'paid_on',l:'付款日期',t:'date',v:today(),r:1},{k:'bank_ref',l:'银行参考编号',r:1},{k:'proof',l:'付款收据（图片或 PDF，5MB 内）',t:'file'}],'提交');if(!v)return;
  const row={bill_id:v.bill_id,paid_on:v.paid_on,bank_ref:v.bank_ref,tenant_id:t.id};if(v.proof[0])row.proof_path=await up('proofs',t.id,v.proof[0]);
