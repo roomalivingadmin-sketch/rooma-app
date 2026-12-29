@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ROOMA LIVING</title>
+<style>
+:root{--bg:#081f22;--card:#0f3236;--line:#1d4a4f;--gold:#d4a94c;--tx:#e8f1f0;--mu:#8fb0b0;--bad:#e0675b;--ok:#4cc38a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 -apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif}
+button,input,select,textarea{font:inherit}a{color:var(--gold)}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#06181a;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header b{color:var(--gold);letter-spacing:1px;margin-right:6px}
+nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+nav button{background:none;border:0;color:var(--mu);padding:7px 11px;border-radius:8px;cursor:pointer}
+nav button.on{background:var(--card);color:var(--gold)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.kpi small{color:var(--mu)}.kpi div{font-size:24px;color:var(--gold)}
+button.b,.md button:not(.ghost),.login button{background:var(--gold);color:#201700;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600}
+button.g,.ghost{background:none;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 12px;cursor:pointer}
+button.r{background:none;border:1px solid var(--bad);color:var(--bad);border-radius:8px;padding:7px 12px;cursor:pointer}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mu);font-weight:500;font-size:13px}
+.num{text-align:right;white-space:nowrap}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mu)}
+.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.bad{color:var(--bad);border-color:var(--bad)}.tag.go{color:var(--gold);border-color:var(--gold)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.ov{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px;z-index:20}
+.md{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;width:100%;max-width:440px}
+.md h3{margin:0 0 10px;color:var(--gold)}label{display:block;margin:8px 0;color:var(--mu);font-size:13px}
+input,select,textarea{width:100%;margin-top:3px;background:#06181a;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:8px}
+input[type=checkbox]{width:auto;margin-left:8px}textarea{min-height:70px}
+.login{max-width:360px;margin:12vh auto;padding:18px}.login h2{color:var(--gold);margin-top:0}
+details{border-top:1px dashed var(--line);margin-top:8px;padding-top:6px}summary{cursor:pointer;color:var(--gold)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#06181a;border:1px solid var(--gold);padding:9px 16px;border-radius:10px;z-index:50;max-width:90vw}
+.toast.bad{border-color:var(--bad)}.mu{color:var(--mu)}.big{font-size:20px}
+.rep{background:#fff;color:#111;border-radius:6px;padding:22px}.rep table th{color:#555}.rep td,.rep th{border-color:#ddd}
+img.ann{max-width:100%;border-radius:8px;margin-top:6px}
+@media print{body{background:#fff}header,nav,.no-print{display:none!important}main{padding:0;max-width:none}.rep{padding:0}}
+</style></head><body><div id="app"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rm=n=>'RM '+Number(n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fd=d=>{if(!d)return'';const[y,m,x]=String(d).slice(0,10).split('-');return `${x}/${m}/${y}`};
+const norm=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0'))d='6'+d;return d};
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kuala_Lumpur'});
+const ym=d=>String(d).slice(0,7);
+const days=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
+const lf=(amt,due,paid)=>Math.round(amt*0.03*Math.min(Math.max(days(due,paid),0),7)*100)/100;
+const sb=supabase.createClient(CFG.url,CFG.anon);
+const BED={single:25,double:30};
+const PUR={booking:'訂金',rent:'租金',aircon:'冷氣充值'};
+const first=l=>{const s=new Date(l.start_date+'T00:00:00'),d=s.getDate();if(d===1)return Number(l.rent);const dim=new Date(s.getFullYear(),s.getMonth()+1,0).getDate();return Math.round(l.rent*(dim-d+1)/dim*100)/100};
+function toast(m,bad){const t=document.createElement('div');t.className='toast'+(bad?' bad':'');t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),bad?6000:2800)}
+async function call(q){const{data,error}=await q;if(error){toast(error.message,1);throw error}return data}
+const uuid=()=>crypto.randomUUID();
+const ext=f=>(f.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'bin';
+async function up(bucket,prefix,file){if(file.size>5242880){toast('檔案超過 5MB：'+file.name,1);throw new Error('size')}const p=`${prefix}/${uuid()}.${ext(file)}`;const{error}=await sb.storage.from(bucket).upload(p,file);if(error){toast(error.message,1);throw error}return p}
+async function view(bucket,path){const w=window.open('');const{data,error}=await sb.storage.from(bucket).createSignedUrl(path,300);if(error){w&&w.close();return toast(error.message,1)}w.location=data.signedUrl}
+function ask(title,fields,ok='儲存'){return new Promise(res=>{const d=document.createElement('div');d.className='ov';
+d.innerHTML=`<form class="md"><h3>${esc(title)}</h3>${fields.map(f=>`<label>${esc(f.l)}${f.t==='select'?`<select name="${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}" ${o[0]==f.v?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`:f.t==='textarea'?`<textarea name="${f.k}">${esc(f.v||'')}</textarea>`:f.t==='check'?`<input type="checkbox" name="${f.k}" ${f.v?'checked':''}>`:f.t==='file'?`<input type="file" name="${f.k}" accept="image/*,application/pdf" ${f.m?'multiple':''}>`:`<input name="${f.k}" type="${f.t||'text'}" value="${esc(f.v??'')}" ${f.r?'required':''} ${f.s?`step="${f.s}"`:''}>`}</label>`).join('')}<div class="row"><button type="button" class="ghost" data-x>取消</button><button>${esc(ok)}</button></div></form>`;
+document.body.append(d);d.querySelector('[data-x]').onclick=()=>{d.remove();res(null)};
+d.querySelector('form').onsubmit=e=>{e.preventDefault();const o={};for(const f of fields){const el=e.target.elements[f.k];o[f.k]=f.t==='file'?[...el.files]:f.t==='check'?el.checked:f.t==='number'?(el.value===''?null:Number(el.value)):el.value}d.remove();res(o)}})}
+function note(title,html){const d=document.createElement('div');d.className='ov';d.innerHTML=`<div class="md"><h3>${esc(title)}</h3>${html}<div class="row"><button class="ghost" data-x>關閉</button></div></div>`;document.body.append(d);d.querySelector('[data-x]').onclick=()=>d.remove();return d}
+const ST={available:'空房',reserved:'已預訂',occupied:'已入住',pending:'待訂金',signed:'已簽約',active:'租住中',ended:'已結束'};
+let ME=null,TAB='dash';
+
+/* ---------- boot / auth ---------- */
+async function boot(){
+ const t=new URLSearchParams(location.search).get('t');
+ if(t)return joinPage(t);
+ const{data:{session}}=await sb.auth.getSession();
+ if(!session)return loginPage();
+ const p=await sb.from('profiles').select('role,full_name').eq('id',session.user.id).maybeSingle();
+ if(!p.data)return $('#app').innerHTML=`<div class="card login"><h2>帳號尚未開通</h2><p class="mu">請聯絡 ROOMA。</p><button class="g" onclick="out()">登出</button></div>`;
+ ME=p.data;ME.id=session.user.id;ME.role==='admin'?adminShell():tenantShell();
+}
+async function out(){await sb.auth.signOut();location.href=location.pathname}
+function loginPage(){$('#app').innerHTML=`<form class="card login" id="lf"><h2>ROOMA LIVING</h2><label>手機號碼（租客）或 Email（管理員）<input name="id" required autocomplete="username"></label><label>密碼<input name="pw" type="password" required autocomplete="current-password"></label><div class="row"><button>登入</button></div></form>`;
+ $('#lf').onsubmit=async e=>{e.preventDefault();const v=e.target.id.value.trim();const email=v.includes('@')?v:`${norm(v)}@phone.roomaliving.my`;
+  const{error}=await sb.auth.signInWithPassword({email,password:e.target.pw.value});if(error)return toast('登入失敗：帳號或密碼不正確',1);boot()}}
+function joinPage(t){$('#app').innerHTML=`<form class="card login" id="jf"><h2>租客註冊</h2><p class="mu">此連結只能使用一次，請用租約上的手機號碼註冊。</p><label>手機號碼<input name="phone" inputmode="tel" required></label><label>設定密碼（至少 8 個字元）<input name="pw" type="password" minlength="8" required autocomplete="new-password"></label><div class="row"><button>完成註冊</button></div></form>`;
+ $('#jf').onsubmit=async e=>{e.preventDefault();const r=await fetch(CFG.url+'/functions/v1/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,phone:e.target.phone.value,password:e.target.pw.value})});const j=await r.json().catch(()=>({}));
+  if(!r.ok)return toast(j.error||'註冊失敗',1);toast('註冊成功，請登入');setTimeout(()=>location.href=location.pathname,1200)}}
+
+/* ---------- admin ---------- */
+const TABS=[['dash','總覽'],['props','房源與房間'],['subs','待核實'],['remind','催租'],['ledger','進賬記錄'],['report','屋主報告'],['ann','公告與廣告'],['mnt','維修'],['backup','備份']];
+function adminShell(){$('#app').innerHTML=`<header class="no-print"><b>ROOMA</b><nav>${TABS.map(t=>`<button data-tab="${t[0]}">${t[1]}</button>`).join('')}</nav><button class="g" onclick="out()">登出</button></header><main id="main"></main>`;
+ document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)};go(TAB)}
+async function go(t){TAB=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#main').innerHTML='<p class="mu">載入中…</p>';try{await T[t]()}catch(e){console.error(e);$('#main').insertAdjacentHTML('afterbegin',`<p class="mu">載入失敗：${esc(e.message||'')}</p>`)}}
+const T={};
+T.dash=async()=>{const d=await call(sb.rpc('dashboard'));
+ $('#main').innerHTML=`<div class="grid">${[['房間總數',d.rooms],['租住中',d.occupied],['已預訂',d.reserved],['空房',d.available],['待核實付款',d.pending_subs],['逾期帳單',d.late_n],['逾期金額',rm(d.late)],['待處理維修',d.open_jobs]].map(k=>`<div class="kpi"><small>${k[0]}</small><div>${k[1]}</div></div>`).join('')}</div>`};
+
+/* 房源 */
+T.props=async()=>{const ps=await call(sb.from('properties').select('*,rooms(*,leases(*,tenants(id,full_name,phone,id_docs)))').order('unit'));
+ const main=$('#main');main.innerHTML=`<div class="row"><button class="b" data-a="addProp">＋ 新增房源</button></div>`+ps.map(p=>{
+  const rs=(p.rooms||[]).sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="card"><div class="row" style="margin:0"><b class="big">${esc(p.unit)}</b><span class="mu">屋主：${esc(p.owner_name)} ${esc(p.owner_phone||'')} ${esc(p.owner_email||'')}</span><span class="mu">ROOMA 管理費：${p.fee_pct}% + ${rm(p.fee_fix)} ｜ 逾期費${p.late_to_owner?'歸屋主':'歸 ROOMA'}</span></div>
+  <div class="row"><button class="g" data-a="editProp" data-id="${p.id}">編輯屋主資料</button><button class="g" data-a="addRoom" data-id="${p.id}">＋ 新增房間</button>${(p.owner_docs||[]).map((x,i)=>`<button class="g" data-a="doc" data-p="${esc(x)}">屋主證件 ${i+1}</button>`).join('')}</div>
+  ${rs.map(r=>{const l=(r.leases||[]).find(x=>['pending','signed','active'].includes(x.status));
+   return `<div class="card" style="margin:10px 0 0;background:#0b2a2d"><div class="row" style="margin:0"><b>${esc(r.name)}</b><span class="tag">${r.occupancy==='double'?'雙人':'單人'}</span><span class="tag go">${ST[r.status]}</span><span>${rm(r.rent)}／月</span>
+   ${l?`<span>${esc(l.tenants.full_name)} · ${esc(l.tenants.phone)}</span><span class="tag ${l.status==='active'?'ok':'go'}">${ST[l.status]}</span>`:''}</div>
+   <details><summary>操作</summary><div class="row">
+   ${!l?`<button class="b" data-a="newTenant" data-id="${r.id}">新增租客並建立租約</button>`:`
+    ${!l.booking_paid?`<button class="b" data-a="booking" data-id="${l.id}">核實訂金</button>`:'<span class="tag ok">訂金已收</span>'}
+    <button class="g" data-a="invite" data-id="${l.tenant_id}">一次性註冊連結</button>
+    <button class="g" data-a="contract" data-id="${l.id}">生成合同</button>${l.status==='active'?`<button class="g" data-a="aircon" data-id="${l.id}">冷氣充值</button>`:''}
+    ${l.status!=='active'?`<button class="g" data-a="activate" data-id="${l.id}">確認簽約並啟用（產生帳單）</button>`:''}
+    <button class="g" data-a="editLease" data-id="${l.id}">改租約</button>
+    ${(l.tenants.id_docs||[]).map((x,i)=>`<button class="g" data-a="doc" data-p="${esc(x)}">租客證件 ${i+1}</button>`).join('')}
+    ${l.status==='active'?`<button class="g" data-a="refund" data-id="${l.id}">退押金並結束租約</button>`:''}<button class="r" data-a="endLease" data-id="${l.id}">結束租約（不退押金）</button>`}
+   <button class="g" data-a="editRoom" data-id="${r.id}">改房間</button></div>
+   ${l?`<div class="mu" style="margin-top:6px">${fd(l.start_date)} – ${fd(l.end_date)} ｜ 每月 ${l.due_day} 號 ｜ ${first(l)!==Number(l.rent)?`首月 ${rm(first(l))}（按日計）｜ `:''}押金 ${l.security_deposit?rm(l.security_deposit):'待訂金核實後'} ｜ 床單 ${rm(l.bedsheet_fee)} 枕頭 ${rm(l.pillow_fee)} ｜ 佣金 ${rm(l.commission)}</div>`:''}</details></div>`}).join('')}</div>`}).join('')||'<p class="mu">尚未有房源</p>';
+ window._ps=ps};
+const A={};
+A.doc=el=>view('docs',el.dataset.p);
+A.addProp=async()=>{const v=await ask('新增房源',[{k:'unit',l:'單位（例：Sentrio A-12-03）',r:1},{k:'owner_name',l:'屋主姓名',r:1},{k:'owner_phone',l:'屋主電話'},{k:'owner_email',l:'屋主 Email',t:'email'},{k:'fee_pct',l:'ROOMA 管理費 %（佔收入）',t:'number',v:0,s:'0.01'},{k:'fee_fix',l:'ROOMA 管理費 固定金額 RM',t:'number',v:0,s:'0.01'},{k:'late_to_owner',l:'逾期費歸屋主',t:'check'},{k:'docs',l:'屋主證件（1 個 PDF 或 2 張照片，可選）',t:'file',m:1}]);if(!v)return;
+ if(v.docs.length>2)return toast('證件最多 2 個檔案',1);
+ const{docs,...row}=v;const p=await call(sb.from('properties').insert(row).select().single());
+ if(docs.length){const paths=[];for(const f of docs)paths.push(await up('docs','owners/'+p.id,f));await call(sb.from('properties').update({owner_docs:paths}).eq('id',p.id))}toast('已新增');go('props')};
+A.editProp=async el=>{const p=window._ps.find(x=>x.id===el.dataset.id);const v=await ask('編輯房源',[{k:'unit',l:'單位',v:p.unit,r:1},{k:'owner_name',l:'屋主姓名',v:p.owner_name,r:1},{k:'owner_phone',l:'屋主電話',v:p.owner_phone},{k:'owner_email',l:'屋主 Email',v:p.owner_email},{k:'fee_pct',l:'ROOMA 管理費 %',t:'number',v:p.fee_pct,s:'0.01'},{k:'fee_fix',l:'ROOMA 管理費 固定 RM',t:'number',v:p.fee_fix,s:'0.01'},{k:'late_to_owner',l:'逾期費歸屋主',t:'check',v:p.late_to_owner},{k:'docs',l:'重新上傳屋主證件（會取代舊的，最多 2 個）',t:'file',m:1}]);if(!v)return;
+ if(v.docs.length>2)return toast('證件最多 2 個檔案',1);const{docs,...row}=v;if(docs.length){const paths=[];for(const f of docs)paths.push(await up('docs','owners/'+p.id,f));row.owner_docs=paths}
+ await call(sb.from('properties').update(row).eq('id',p.id));toast('已儲存');go('props')};
+A.addRoom=async el=>{const v=await ask('新增房間',[{k:'name',l:'房間名（例：Room A）',r:1},{k:'rent',l:'月租 RM',t:'number',r:1,s:'0.01'},{k:'occupancy',l:'人數',t:'select',o:[['single','單人（床單 RM25）'],['double','雙人（床單 RM30）']]}]);if(!v)return;v.property_id=el.dataset.id;await call(sb.from('rooms').insert(v));go('props')};
+A.editRoom=async el=>{const r=window._ps.flatMap(p=>p.rooms).find(x=>x.id===el.dataset.id);const v=await ask('改房間',[{k:'name',l:'房間名',v:r.name,r:1},{k:'rent',l:'月租 RM',t:'number',v:r.rent,s:'0.01',r:1},{k:'occupancy',l:'人數',t:'select',v:r.occupancy,o:[['single','單人'],['double','雙人']]},{k:'status',l:'狀態',t:'select',v:r.status,o:[['available','空房'],['reserved','已預訂'],['occupied','已入住']]}]);if(!v)return;await call(sb.from('rooms').update(v).eq('id',r.id));go('props')};
+A.newTenant=async el=>{const r=window._ps.flatMap(p=>p.rooms).find(x=>x.id===el.dataset.id);
+ const v=await ask('新增租客並建立租約 · '+r.name,[{k:'full_name',l:'租客姓名（依身份證）',r:1},{k:'phone',l:'手機號碼（日後登入用）',r:1},{k:'ids',l:'身份證（1 個 PDF 或 2 張照片）',t:'file',m:1},{k:'start_date',l:'租期開始',t:'date',v:today(),r:1},{k:'end_date',l:'租期結束',t:'date',r:1},{k:'rent',l:'月租 RM',t:'number',v:r.rent,s:'0.01',r:1},{k:'due_day',l:'每月繳租日（1–31）',t:'number',v:1,r:1},{k:'commission',l:'中介佣金 RM（當月出租才扣屋主）',t:'number',v:0,s:'0.01'},{k:'bedsheet_fee',l:'床單費 RM',t:'number',v:BED[r.occupancy],s:'0.01'},{k:'pillow_fee',l:'枕頭費 RM',t:'number',v:0,s:'0.01'}]);if(!v)return;
+ if(v.ids.length>2)return toast('身份證最多 2 個檔案',1);if(v.end_date<=v.start_date)return toast('結束日必須晚於開始日',1);
+ const ph=norm(v.phone);let t=(await call(sb.from('tenants').select('id,full_name').eq('phone',ph)))[0];
+ if(t&&t.full_name!==v.full_name&&!confirm(`此手機號碼已屬於「${t.full_name}」，要沿用他的資料嗎？`))return;
+ if(!t)t=await call(sb.from('tenants').insert({full_name:v.full_name,phone:ph}).select().single());
+ if(v.ids.length){const ps=[];for(const f of v.ids)ps.push(await up('docs','tenants/'+t.id,f));await call(sb.from('tenants').update({id_docs:ps}).eq('id',t.id))}
+ const{ids,full_name,phone,...ls}=v;ls.room_id=r.id;ls.tenant_id=t.id;await call(sb.from('leases').insert(ls));await call(sb.from('rooms').update({status:'reserved'}).eq('id',r.id));toast('租約已建立（待訂金）');go('props')};
+const findLease=id=>window._ps.flatMap(p=>p.rooms).flatMap(r=>r.leases).find(l=>l.id===id);
+A.editLease=async el=>{const l=findLease(el.dataset.id);const v=await ask('改租約',[{k:'start_date',l:'租期開始',t:'date',v:l.start_date},{k:'end_date',l:'租期結束',t:'date',v:l.end_date},{k:'rent',l:'月租 RM',t:'number',v:l.rent,s:'0.01'},{k:'due_day',l:'每月繳租日',t:'number',v:l.due_day},{k:'commission',l:'中介佣金 RM',t:'number',v:l.commission,s:'0.01'},{k:'bedsheet_fee',l:'床單費 RM',t:'number',v:l.bedsheet_fee,s:'0.01'},{k:'pillow_fee',l:'枕頭費 RM',t:'number',v:l.pillow_fee,s:'0.01'}]);if(!v)return;
+ await call(sb.from('leases').update(v).eq('id',l.id));if(l.status==='active')toast('已改租約；已產生的帳單金額不變');go('props')};
+A.booking=async el=>{const l=findLease(el.dataset.id);const v=await ask('核實訂金（等於首月租金）',[{k:'ref',l:'銀行參考編號（必填，不能重複）',r:1},{k:'amount',l:'金額 RM',t:'number',v:l.rent,s:'0.01',r:1},{k:'date',l:'入帳日期',t:'date',v:today(),r:1},{k:'account',l:'入帳戶口',v:'公司戶口'}]);if(!v)return;
+ await call(sb.rpc('verify_booking',{p_lease:l.id,p_ref:v.ref,p_amount:v.amount,p_date:v.date,p_account:v.account}));toast('訂金已記入進賬記錄');go('props')};
+A.invite=async el=>{const t=await call(sb.rpc('create_invite',{p_tenant:el.dataset.id}));const link=location.origin+location.pathname+'?t='+t;
+ const d=note('一次性註冊連結（7 天內有效，只顯示這一次）',`<input readonly value="${esc(link)}" onclick="this.select()"><div class="row"><button class="b" id="cp">複製連結</button><a class="g" style="padding:7px 12px;border-radius:8px;border:1px solid var(--line)" target="_blank" href="https://wa.me/?text=${encodeURIComponent('ROOMA 租客註冊連結（只能用一次，7 天內有效）：'+link)}">用 WhatsApp 傳送</a></div>`);
+ d.querySelector('#cp').onclick=()=>navigator.clipboard.writeText(link).then(()=>toast('已複製'))};
+A.activate=async el=>{const l=findLease(el.dataset.id);if(!l.booking_paid)return toast('請先核實訂金',1);const v=await ask('確認簽約並啟用',[{k:'contract_no',l:'合同編號',v:l.contract_no||''},{k:'signed_on',l:'簽約日期',t:'date',v:today(),r:1},{k:'handover_date',l:'交房日期',t:'date',v:l.start_date}]);if(!v)return;
+ await call(sb.from('leases').update({...v,status:'active'}).eq('id',l.id));await call(sb.rpc('generate_bills',{p_lease:l.id}));await call(sb.from('rooms').update({status:'occupied'}).eq('id',l.room_id));toast('租約已啟用，帳單已產生（首月已用訂金抵扣）');go('props')};
+A.endLease=async el=>{const l=findLease(el.dataset.id);if(!confirm('確定結束這份租約？房間會變回空房。押金退還請另行處理。'))return;await call(sb.from('leases').update({status:'ended'}).eq('id',l.id));await call(sb.from('rooms').update({status:'available'}).eq('id',l.room_id));go('props')};
+A.contract=el=>{const l=findLease(el.dataset.id);const r=window._ps.flatMap(p=>p.rooms.map(x=>({...x,unit:p.unit}))).find(x=>x.id===l.room_id);
+ const w=window.open('');w.document.write(`<!doctype html><meta charset="utf-8"><title>租約簽署頁</title><style>body{font:14px/1.7 sans-serif;max-width:720px;margin:24px auto;padding:0 16px}td,th{border:1px solid #999;padding:6px 10px;text-align:left}table{border-collapse:collapse;width:100%}.sg{display:flex;gap:30px;margin-top:40px}.sg div{flex:1;border-top:1px solid #000;padding-top:6px;min-height:150px}</style>
+ <h2>ROOMA LIVING PLT · 房間租賃協議（簽署頁）</h2><p>合同編號：${esc(l.contract_no||'')}</p>
+ <table><tr><th>單位／房間</th><td>${esc(r.unit)} · ${esc(r.name)}（${r.occupancy==='double'?'雙人':'單人'}）</td></tr><tr><th>租客</th><td>${esc(l.tenants.full_name)} ／ ${esc(l.tenants.phone)}</td></tr><tr><th>租期</th><td>${fd(l.start_date)} 至 ${fd(l.end_date)}</td></tr><tr><th>月租</th><td>${rm(l.rent)}，每月 ${l.due_day} 號前繳付</td></tr>${first(l)!==Number(l.rent)?`<tr><th>首月租金</th><td>${rm(first(l))}（${fd(l.start_date)} 起按當月天數計算；下個月起按整月計算）</td></tr>`:''}<tr><th>訂金</th><td>等於一個月租金（${rm(l.rent)}），先抵扣首月租金${first(l)!==Number(l.rent)?`，多出的 ${rm(l.rent-first(l))} 抵扣第二個月租金`:''}</td></tr><tr><th>押金</th><td>${rm(l.security_deposit||l.rent*2)}</td></tr><tr><th>逾期費</th><td>逾期次日起每日租金 3%，最多 7 天</td></tr><tr><th>冷氣電費</th><td>租客先充值後使用，每度 RM 0.70</td></tr><tr><th>床單／枕頭</th><td>${rm(l.bedsheet_fee)} ／ ${rm(l.pillow_fee)}</td></tr></table>
+ <p>其餘條款以雙方簽署的完整租賃協議為準。</p><div class="sg"><div>租客簽名<br>日期：</div><div>ROOMA LIVING PLT（公司印章及負責人簽名）<br>日期：</div></div><script>onload=()=>print()<\/script>`);w.document.close()};
+
+/* 待核實 */
+T.subs=async()=>{const s=await call(sb.from('submissions').select('*,tenants(full_name,phone),bills(amount,due_date,period,leases(rooms(name,properties(unit))))').eq('status','pending').order('created_at'));
+ window._subs=s;$('#main').innerHTML=s.length?`<div class="card"><table><tr><th>租客</th><th>房間</th><th>月份</th><th class="num">金額</th><th>到期</th><th>付款日</th><th>參考編號</th><th></th></tr>${s.map(x=>`<tr><td>${esc(x.tenants.full_name)}</td><td>${esc(x.bills.leases.rooms.properties.unit)} ${esc(x.bills.leases.rooms.name)}</td><td>${ym(x.bills.period)}</td><td class="num">${rm(x.bills.amount)}</td><td>${fd(x.bills.due_date)}</td><td>${fd(x.paid_on)}</td><td>${esc(x.bank_ref||'')}</td><td class="row" style="margin:0">${x.proof_path?`<button class="g" data-a="doc2" data-p="${esc(x.proof_path)}">收據</button>`:''}<button class="b" data-a="approve" data-id="${x.id}">核實</button><button class="r" data-a="reject" data-id="${x.id}">退回</button></td></tr>`).join('')}</table></div>`:'<p class="mu">沒有待核實的付款。</p>'};
+A.doc2=el=>view('proofs',el.dataset.p);
+A.approve=async el=>{const s=window._subs.find(x=>x.id===el.dataset.id);const mx=lf(s.bills.amount,s.bills.due_date,s.paid_on);
+ const v=await ask(`核實付款 · 應收 ${rm(s.bills.amount)}`,[{k:'ref',l:'銀行參考編號（對銀行月結單，不能重複）',v:s.bank_ref||'',r:1},{k:'date',l:'銀行入帳日期（屋主報告以此日期計算）',t:'date',v:s.paid_on,r:1},{k:'account',l:'入帳戶口',v:'公司戶口'},{k:'fee',l:`逾期費 RM（以入帳日期計，最高 ${rm(mx)}，可調低或 0 豁免）`,t:'number',v:mx,s:'0.01',r:1}]);if(!v)return;
+ const max=lf(s.bills.amount,s.bills.due_date,v.date);if(v.fee>max)return toast(`逾期費不能超過 ${rm(max)}`,1);
+ await call(sb.rpc('approve_submission',{p_sub:s.id,p_ref:v.ref,p_date:v.date,p_account:v.account,p_fee:v.fee}));toast('已核實並記入進賬記錄');go('subs')};
+A.reject=async el=>{const v=await ask('退回付款',[{k:'reason',l:'原因（租客會看到）',t:'textarea',r:1}],'退回');if(!v)return;await call(sb.rpc('reject_submission',{p_sub:el.dataset.id,p_reason:v.reason}));go('subs')};
+
+/* 進賬 */
+T.ledger=async(m)=>{m=m||ym(today());const a=m+'-01',nx=new Date(+m.slice(0,4),+m.slice(5,7),1),b=nx.toLocaleDateString('en-CA');
+ const x=await call(sb.from('bank_txns').select('*,bills(period),leases(rooms(name,properties(unit)),tenants(full_name))').gte('bank_date',a).lt('bank_date',b).order('bank_date'));
+ const sum=k=>x.reduce((s,r)=>s+Number(r[k]),0);window._led=x;
+ $('#main').innerHTML=`<div class="row no-print"><input type="month" id="lm" value="${m}" style="width:auto"><button class="g" id="lcsv">匯出 CSV</button><button class="g" id="limp">匯入銀行月結單（CSV）對帳</button><input type="file" id="lfile" accept=".csv,text/csv" hidden></div>
+ <div class="grid" style="margin:10px 0"><div class="kpi"><small>進賬合計</small><div>${rm(sum('amount'))}</div></div><div class="kpi"><small>其中逾期費</small><div>${rm(sum('late_fee'))}</div></div><div class="kpi"><small>筆數</small><div>${x.length}</div></div></div>
+ <div class="card"><table><tr><th>入帳日期</th><th>單位／房間</th><th>租客</th><th>類別</th><th>銀行參考</th><th class="num">金額</th><th class="num">逾期費</th><th>已對銀行</th><th></th></tr>${x.map(r=>`<tr><td>${fd(r.bank_date)}</td><td>${esc(r.leases.rooms.properties.unit)} ${esc(r.leases.rooms.name)}</td><td>${esc(r.leases.tenants.full_name)}</td><td>${PUR[r.purpose]}</td><td>${esc(r.bank_ref)}</td><td class="num">${rm(r.amount)}</td><td class="num">${rm(r.late_fee)}</td><td><input type="checkbox" style="width:auto" data-m="${r.id}" ${r.matched?'checked':''}></td><td><button class="g" data-a="receipt" data-id="${r.id}">收據</button></td></tr>`).join('')||'<tr><td colspan=9 class="mu">這個月沒有進賬</td></tr>'}</table></div>`;
+ $('#lm').onchange=e=>T.ledger(e.target.value);
+ $('#limp').onclick=()=>$('#lfile').click();$('#lfile').onchange=async e=>{if(e.target.files[0])importStmt(await e.target.files[0].text())};
+ $('#lcsv').onclick=()=>{const rows=[['入帳日期','單位','房間','租客','類別','銀行參考','金額','逾期費','已對銀行'],...x.map(r=>[fd(r.bank_date),r.leases.rooms.properties.unit,r.leases.rooms.name,r.leases.tenants.full_name,PUR[r.purpose],r.bank_ref,r.amount,r.late_fee,r.matched?'是':'否'])];
+  const csv='\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`進賬記錄-${m}.csv`;a.click()};
+ $('#main').onchange=async e=>{const id=e.target.dataset?.m;if(id)await call(sb.from('bank_txns').update({matched:e.target.checked}).eq('id',id))}};
+
+/* 屋主報告 */
+let RP={prop:null,m:ym(today())};
+T.report=async()=>{const ps=await call(sb.from('properties').select('id,unit').order('unit'));if(!ps.length)return $('#main').innerHTML='<p class="mu">請先新增房源</p>';RP.prop=RP.prop||ps[0].id;
+ const mo=RP.m+'-01';const om=(await call(sb.from('owner_monthly').select('*').eq('property_id',RP.prop).lte('month',mo).order('month',{ascending:false}).limit(1)))[0]||{};
+ const exps=await call(sb.from('expenses').select('*').eq('property_id',RP.prop).gte('spent_on',mo).lt('spent_on',new Date(+RP.m.slice(0,4),+RP.m.slice(5,7),1).toLocaleDateString('en-CA')).order('spent_on'));
+ const r=await call(sb.rpc('owner_report',{p_prop:RP.prop,p_month:mo}));
+ const L=(a,b,c)=>`<tr><td>${a}</td><td>${b||''}</td><td class="num">${c}</td></tr>`;
+ $('#main').innerHTML=`<div class="row no-print"><select id="rp" style="width:auto">${ps.map(p=>`<option value="${p.id}" ${p.id===RP.prop?'selected':''}>${esc(p.unit)}</option>`).join('')}</select><input type="month" id="rmn" value="${RP.m}" style="width:auto"><button class="b" onclick="print()">列印／存成 PDF</button><button class="g" data-a="monthly">每月固定扣款設定</button><button class="g" data-a="addExp">＋ 其他支出</button><button class="g" data-a="deposit">押金進出</button></div>
+ <div class="card rep" style="margin-top:12px"><h2 style="margin:0">屋主月結明細單</h2><p>單位：<b>${esc(r.unit)}</b> ｜ 屋主：${esc(r.owner)} ｜ 月份：${RP.m} ｜ 入住 ${r.occupied}/${r.rooms} 間</p>
+ <table><tr><th colspan=3>收入（按銀行入帳日期）</th></tr>${r.income_items.map(i=>L(esc(i.room)+' · '+esc(i.tenant),fd(i.date)+(i.purpose==='booking'?' 訂金':''),rm(i.amount))).join('')||L('本月沒有收入','','')}${r.late_to_owner&&r.late_fee_total>0?L('逾期費（歸屋主）','',rm(r.late_fee_total)):''}${L('<b>收入合計</b>','',`<b>${rm(r.income)}</b>`)}
+ <tr><th colspan=3>扣除項目</th></tr>${L('清潔費','',rm(r.cleaning))}${L('大廈管理費','',rm(r.management))}${L('水電費','',rm(r.utilities))}${L('網絡費','',rm(r.internet))}${r.commission_items.map(i=>L('中介佣金（當月新租約）',esc(i.room),rm(i.amount))).join('')}${r.expense_items.map(i=>L('其他：'+esc(i.description),fd(i.date),rm(i.amount))).join('')}${L('ROOMA 管理費','',rm(r.rooma_fee))}${L('<b>扣除合計</b>','',`<b>${rm(r.deductions)}</b>`)}
+ <tr><th colspan=2>應付屋主（收入 − 扣除）</th><th class="num" style="font-size:18px;color:#111">${rm(r.net)}</th></tr></table>
+ ${r.deposit_in||r.deposit_out?`<p>押金收入 ${rm(r.deposit_in)} ｜ 押金退還 ${rm(r.deposit_out)}（不計入上面的應付金額）</p>`:''}
+ ${r.unpaid_not_counted>0?`<p style="color:#a33">注意：本月仍有 ${rm(r.unpaid_not_counted)} 租金未收，未計入收入。</p>`:''}</div>`;
+ window._om=om;window._exps=exps;
+ $('#rp').onchange=e=>{RP.prop=e.target.value;T.report()};$('#rmn').onchange=e=>{RP.m=e.target.value||RP.m;T.report()}};
+A.monthly=async()=>{const o=window._om||{};const v=await ask(`每月固定扣款（從 ${RP.m} 起，之後每月沿用）`,[{k:'cleaning',l:'清潔費 RM',t:'number',v:o.cleaning||0,s:'0.01'},{k:'management',l:'大廈管理費 RM',t:'number',v:o.management||0,s:'0.01'},{k:'utilities',l:'水電費 RM',t:'number',v:o.utilities||0,s:'0.01'},{k:'internet',l:'網絡費 RM',t:'number',v:o.internet||0,s:'0.01'}]);if(!v)return;
+ await call(sb.from('owner_monthly').upsert({property_id:RP.prop,month:RP.m+'-01',...v,deposit_in:(window._om&&window._om.month===RP.m+'-01')?o.deposit_in:0,deposit_out:(window._om&&window._om.month===RP.m+'-01')?o.deposit_out:0}));T.report()};
+A.deposit=async()=>{const o=(window._om&&window._om.month===RP.m+'-01')?window._om:{};const v=await ask(`${RP.m} 押金進出（只記錄，不影響應付金額）`,[{k:'deposit_in',l:'本月收到押金 RM',t:'number',v:o.deposit_in||0,s:'0.01'},{k:'deposit_out',l:'本月退還押金 RM',t:'number',v:o.deposit_out||0,s:'0.01'}]);if(!v)return;
+ const base=window._om||{};await call(sb.from('owner_monthly').upsert({property_id:RP.prop,month:RP.m+'-01',cleaning:base.cleaning||0,management:base.management||0,utilities:base.utilities||0,internet:base.internet||0,...v}));T.report()};
+A.addExp=async()=>{const v=await ask('其他支出（維修、更換用品等）',[{k:'spent_on',l:'日期',t:'date',v:RP.m+'-01',r:1},{k:'description',l:'項目',r:1},{k:'amount',l:'金額 RM',t:'number',s:'0.01',r:1}]);if(!v)return;v.property_id=RP.prop;await call(sb.from('expenses').insert(v));T.report()};
+
+/* 公告 */
+T.ann=async()=>{const a=await call(sb.from('announcements').select('*').order('created_at',{ascending:false}));
+ $('#main').innerHTML=`<div class="row"><button class="b" data-a="addAnn">＋ 新增公告／廣告</button></div>`+a.map(x=>`<div class="card"><span class="tag go">${x.kind==='ad'?'廣告':'公告'}</span>${x.pinned?'<span class="tag ok">置頂</span>':''} <b>${esc(x.title)}</b> <span class="mu">${fd(x.starts_on)}${x.ends_on?' – '+fd(x.ends_on):''}</span><div>${esc(x.body||'')}</div>${x.image_path?`<img class="ann" src="${sb.storage.from('announcements').getPublicUrl(x.image_path).data.publicUrl}">`:''}<div class="row"><button class="r" data-a="delAnn" data-id="${x.id}" data-p="${esc(x.image_path||'')}">刪除</button></div></div>`).join('')};
+A.addAnn=async()=>{const v=await ask('新增公告／廣告',[{k:'kind',l:'類別',t:'select',o:[['notice','公告'],['ad','廣告']]},{k:'title',l:'標題',r:1},{k:'body',l:'內容',t:'textarea'},{k:'img',l:'圖片（可選）',t:'file'},{k:'starts_on',l:'開始日期',t:'date',v:today()},{k:'ends_on',l:'結束日期（可留空）',t:'date'},{k:'pinned',l:'置頂',t:'check'}]);if(!v)return;
+ const{img,...row}=v;if(!row.ends_on)delete row.ends_on;if(img[0])row.image_path=await up('announcements','img',img[0]);await call(sb.from('announcements').insert(row));go('ann')};
+A.delAnn=async el=>{if(!confirm('確定刪除？'))return;await call(sb.from('announcements').delete().eq('id',el.dataset.id));if(el.dataset.p)await sb.storage.from('announcements').remove([el.dataset.p]);go('ann')};
+
+/* 維修 */
+T.mnt=async()=>{const m=await call(sb.from('maintenance').select('*,tenants(full_name,phone),rooms(name,properties(unit))').order('created_at',{ascending:false}));
+ $('#main').innerHTML=m.length?`<div class="card"><table><tr><th>日期</th><th>房間</th><th>租客</th><th>問題</th><th>狀態</th></tr>${m.map(x=>`<tr><td>${fd(x.created_at)}</td><td>${x.rooms?esc(x.rooms.properties.unit)+' '+esc(x.rooms.name):''}</td><td>${esc(x.tenants.full_name)}</td><td>${esc(x.issue)}</td><td><select data-mid="${x.id}" style="width:auto">${[['open','待處理'],['working','處理中'],['done','完成']].map(o=>`<option value="${o[0]}" ${o[0]===x.status?'selected':''}>${o[1]}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`:'<p class="mu">沒有維修紀錄。</p>';
+ $('#main').onchange=async e=>{const id=e.target.dataset?.mid;if(id){await call(sb.from('maintenance').update({status:e.target.value}).eq('id',id));toast('已更新')}}};
+
+/* ---------- tenant ---------- */
+async function tenantShell(){$('#app').innerHTML=`<header><b>ROOMA</b><nav></nav><button class="g" onclick="out()">登出</button></header><main id="main"><p class="mu">載入中…</p></main>`;
+ const[l,t,bills,subs,ann,mn]=await Promise.all([call(sb.rpc('my_lease')),call(sb.from('tenants').select('id,full_name').maybeSingle()),call(sb.from('bills').select('*').order('period')),call(sb.from('submissions').select('*').order('created_at',{ascending:false})),call(sb.from('announcements').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false})),call(sb.from('maintenance').select('*').order('created_at',{ascending:false}))]);
+ window._t={t,bills,subs};const pend=new Set(subs.filter(s=>s.status==='pending').map(s=>s.bill_id));
+ $('#main').innerHTML=`<div class="card"><h3 style="margin-top:0">你好，${esc(t?.full_name||'')}</h3>${l?`<div>${esc(l.unit)} · ${esc(l.room)} ｜ ${fd(l.start_date)} – ${fd(l.end_date)} ｜ 月租 ${rm(l.rent)} ｜ 每月 ${l.due_day} 號前繳付</div><div class="mu">逾期次日起每日 3%，最多 7 天。</div>`:'<div class="mu">目前沒有進行中的租約。</div>'}</div>
+ <div class="card"><div class="row" style="margin:0"><b>我的帳單</b><button class="b" data-a="pay">提交付款</button></div><table><tr><th>月份</th><th>到期</th><th class="num">金額</th><th>狀態</th></tr>${bills.map(b=>{const late=b.status==='unpaid'&&b.due_date<today();return `<tr><td>${ym(b.period)}</td><td>${fd(b.due_date)}</td><td class="num">${rm(b.amount)}${late?`<div class="mu">逾期費預計 ${rm(lf(b.amount,b.due_date,today()))}</div>`:''}</td><td>${b.status==='paid'?'<span class="tag ok">已付</span>':pend.has(b.id)?'<span class="tag go">待核實</span>':late?'<span class="tag bad">逾期</span>':'<span class="tag">未付</span>'}</td></tr>`}).join('')||'<tr><td colspan=4 class="mu">暫無帳單</td></tr>'}</table>
+ ${subs.filter(s=>s.status==='rejected').slice(0,3).map(s=>`<div class="mu" style="margin-top:6px">退回：${esc(s.reason||'')}</div>`).join('')}</div>
+ <div class="card"><div class="row" style="margin:0"><b>報修</b><button class="g" data-a="fix">提交維修</button></div>${mn.map(m=>`<div class="mu">${fd(m.created_at)} ${esc(m.issue)} — ${({open:'待處理',working:'處理中',done:'完成'})[m.status]}</div>`).join('')}</div>
+ ${ann.map(x=>`<div class="card"><span class="tag go">${x.kind==='ad'?'廣告':'公告'}</span> <b>${esc(x.title)}</b><div>${esc(x.body||'')}</div>${x.image_path?`<img class="ann" src="${sb.storage.from('announcements').getPublicUrl(x.image_path).data.publicUrl}">`:''}</div>`).join('')}`}
+A.pay=async()=>{const{t,bills,subs}=window._t;const pend=new Set(subs.filter(s=>s.status==='pending').map(s=>s.bill_id));const open=bills.filter(b=>b.status==='unpaid'&&!pend.has(b.id));if(!open.length)return toast('沒有需要付款的帳單');
+ const v=await ask('提交付款',[{k:'bill_id',l:'月份',t:'select',o:open.map(b=>[b.id,`${ym(b.period)} · ${rm(b.amount)}`])},{k:'paid_on',l:'付款日期',t:'date',v:today(),r:1},{k:'bank_ref',l:'銀行參考編號',r:1},{k:'proof',l:'付款收據（圖片或 PDF，5MB 內）',t:'file'}],'提交');if(!v)return;
+ const row={bill_id:v.bill_id,paid_on:v.paid_on,bank_ref:v.bank_ref,tenant_id:t.id};if(v.proof[0])row.proof_path=await up('proofs',t.id,v.proof[0]);
+ await call(sb.from('submissions').insert(row));toast('已提交，等待 ROOMA 核實');tenantShell()};
+A.fix=async()=>{const v=await ask('提交維修',[{k:'issue',l:'問題描述',t:'textarea',r:1}],'提交');if(!v)return;await call(sb.from('maintenance').insert({issue:v.issue,tenant_id:window._t.t.id,room_id:null}));toast('已提交');tenantShell()};
+
+/* ---------- Phase 2 ---------- */
+// 催租：只產生 WhatsApp 連結，由你按下才會傳出
+T.remind=async()=>{const lim=new Date(Date.now()+3*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kuala_Lumpur'});
+ const[b,subs]=await Promise.all([call(sb.from('bills').select('*,leases(status,tenants(full_name,phone),rooms(name,properties(unit)))').eq('status','unpaid').lte('due_date',lim).order('due_date')),call(sb.from('submissions').select('bill_id').eq('status','pending'))]);
+ const pend=new Set(subs.map(x=>x.bill_id));const t=today();const rows=b.filter(x=>x.leases.status==='active');
+ const msg=x=>{const late=x.due_date<t;const n=x.leases.tenants.full_name,rmn=x.leases.rooms.properties.unit+' '+x.leases.rooms.name;
+  return late?`${n} 你好，${rmn} ${ym(x.period)} 月租 ${rm(x.amount)} 已於 ${fd(x.due_date)} 到期。逾期次日起每日收取租金 3%（最多 7 天），目前逾期費約 ${rm(lf(x.amount,x.due_date,t))}。如已付款，請在租客系統提交收據，謝謝。— ROOMA LIVING`:`${n} 你好，提醒 ${rmn} ${ym(x.period)} 月租 ${rm(x.amount)} 將於 ${fd(x.due_date)} 到期，請準時繳付，付款後請在租客系統提交收據。謝謝。— ROOMA LIVING`};
+ $('#main').innerHTML=`<p class="mu">以下是已逾期或 3 天內到期、尚未付款的帳單。按「WhatsApp」會打開預填好的訊息，由你確認後才傳出。已提交待核實的不會出現。</p>`+(rows.length?`<div class="card"><table><tr><th>租客</th><th>房間</th><th>月份</th><th class="num">金額</th><th>到期</th><th>狀態</th><th></th></tr>${rows.map(x=>`<tr><td>${esc(x.leases.tenants.full_name)}</td><td>${esc(x.leases.rooms.properties.unit)} ${esc(x.leases.rooms.name)}</td><td>${ym(x.period)}</td><td class="num">${rm(x.amount)}</td><td>${fd(x.due_date)}</td><td>${x.due_date<t?`<span class="tag bad">逾期 ${days(x.due_date,t)} 天</span>`:'<span class="tag go">即將到期</span>'}${pend.has(x.id)?' <span class="tag">已提交待核實</span>':''}</td><td>${pend.has(x.id)?'':`<a class="g" style="padding:6px 10px;border-radius:8px;border:1px solid var(--line)" target="_blank" href="https://wa.me/${esc(x.leases.tenants.phone)}?text=${encodeURIComponent(msg(x))}">WhatsApp</a>`}</td></tr>`).join('')}</table></div>`:'<p class="mu">目前沒有需要催的帳單。</p>')};
+
+// 收據
+A.receipt=el=>{const r=window._led.find(x=>x.id===el.dataset.id);const w=window.open('');const what=r.purpose==='booking'?'訂金（先抵扣首月租金）':r.purpose==='aircon'?`冷氣充值（約 ${(Number(r.amount)/0.7).toFixed(1)} 度，每度 RM 0.70）`:`${ym(r.bills?.period||r.bank_date)} 月租金`;
+ w.document.write(`<!doctype html><meta charset="utf-8"><title>收據 ${esc(r.bank_ref)}</title><style>body{font:14px/1.8 sans-serif;max-width:560px;margin:30px auto;padding:0 16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:7px 10px;text-align:left}.t{font-size:18px;font-weight:bold}</style>
+ <h2>ROOMA LIVING PLT · 收據 RECEIPT</h2><table><tr><th>收據編號（銀行參考）</th><td>${esc(r.bank_ref)}</td></tr><tr><th>收款日期</th><td>${fd(r.bank_date)}</td></tr><tr><th>租客</th><td>${esc(r.leases.tenants.full_name)}</td></tr><tr><th>單位／房間</th><td>${esc(r.leases.rooms.properties.unit)} ${esc(r.leases.rooms.name)}</td></tr><tr><th>項目</th><td>${what}</td></tr><tr><th>金額</th><td>${rm(Number(r.amount)-Number(r.late_fee))}</td></tr>${Number(r.late_fee)>0?`<tr><th>逾期費</th><td>${rm(r.late_fee)}</td></tr>`:''}<tr><th class="t">收款合計</th><td class="t">${rm(r.amount)}</td></tr></table><p style="color:#666">此收據由系統產生，款項已核實入帳。</p><script>onload=()=>print()<\/script>`);w.document.close()};
+
+// 銀行月結單對帳：只標記「已對銀行」，不會新增或修改金額
+function parseCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==','){r.push(c);c=''}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);c='';if(r.some(x=>x.trim()))rows.push(r);r=[]}else c+=ch}r.push(c);if(r.some(x=>x.trim()))rows.push(r);return rows}
+async function importStmt(text){const rows=parseCSV(text).map(r=>({t:r.join(' ').toUpperCase(),n:r.map(x=>x.replace(/[,\s]/g,'')).filter(x=>/^\d+(\.\d+)?$/.test(x)).map(Number),raw:r.join(' | ')}));
+ const led=window._led||[];const used=new Set();const hit=[],miss=[];
+ for(const x of led){const i=rows.findIndex((r,k)=>!used.has(k)&&r.t.includes(String(x.bank_ref).toUpperCase())&&r.n.some(n=>Math.abs(n-Number(x.amount))<0.005));if(i>=0){used.add(i);hit.push(x)}else miss.push(x)}
+ const pend=await call(sb.from('submissions').select('bank_ref,tenants(full_name),bills(amount)').eq('status','pending'));
+ const found=pend.filter(s=>s.bank_ref&&rows.some(r=>r.t.includes(String(s.bank_ref).toUpperCase())&&r.n.some(n=>n>=Number(s.bills.amount)-0.005)));
+ const extra=rows.filter((r,k)=>!used.has(k)&&r.n.some(n=>n>0)&&!found.some(s=>r.t.includes(String(s.bank_ref).toUpperCase()))).slice(0,25);
+ const already=hit.filter(x=>x.matched).length;
+ const d=note('銀行月結單對帳結果',`<p><b>對上 ${hit.length} 筆</b>（其中 ${already} 筆之前已勾選）；沒對上 ${miss.length} 筆。</p>
+ ${miss.length?`<p class="mu">系統有進賬、銀行單找不到（參考編號或金額不符）：</p><ul>${miss.map(x=>`<li>${fd(x.bank_date)} ${esc(x.leases.tenants.full_name)} ${rm(x.amount)} ${esc(x.bank_ref)}</li>`).join('')}</ul>`:''}
+ ${found.length?`<p class="mu">銀行單已有、租客已提交但尚未核實：</p><ul>${found.map(s=>`<li>${esc(s.tenants.full_name)} ${rm(s.bills.amount)} ${esc(s.bank_ref)} → 到「待核實」核實</li>`).join('')}</ul>`:''}
+ ${extra.length?`<p class="mu">銀行單有、但系統沒有紀錄的行（最多顯示 25 行，可能包含支出）：</p><div style="max-height:160px;overflow:auto;font-size:12px">${extra.map(r=>`<div>${esc(r.raw)}</div>`).join('')}</div>`:''}
+ <div class="row">${hit.length>already?`<button class="b" id="apply">把對上的 ${hit.length-already} 筆標為「已對銀行」</button>`:''}</div>`);
+ const b=d.querySelector('#apply');if(b)b.onclick=async()=>{for(const x of hit.filter(x=>!x.matched))await call(sb.from('bank_txns').update({matched:true}).eq('id',x.id));d.remove();toast('已標記');T.ledger($('#lm').value)}}
+
+// 冷氣充值（租客先充值再使用，每度 RM0.70）。收益一律歸 ROOMA，不會出現在屋主月結單
+A.aircon=async el=>{const l=findLease(el.dataset.id);const v=await ask('記錄冷氣充值 · 每度 RM 0.70（歸 ROOMA）',[{k:'ref',l:'銀行參考編號（必填，不能重複）',r:1},{k:'amount',l:'充值金額 RM',t:'number',s:'0.01',r:1},{k:'date',l:'入帳日期',t:'date',v:today(),r:1},{k:'account',l:'入帳戶口',v:'公司戶口'}]);if(!v)return;
+ await call(sb.rpc('record_aircon',{p_lease:l.id,p_ref:v.ref,p_amount:v.amount,p_date:v.date,p_account:v.account}));toast(`已記錄，約 ${(v.amount/0.7).toFixed(1)} 度`);go('props')};
+
+// 退還押金並結束租約
+A.refund=async el=>{const l=findLease(el.dataset.id);const p=window._ps.find(p=>p.rooms.some(r=>r.id===l.room_id));const dep=Number(l.security_deposit||0);
+ const v=await ask(`退還押金並結束租約 · 押金 ${rm(dep)}`,[{k:'date',l:'退款日期',t:'date',v:today(),r:1},{k:'ded',l:'扣除金額 RM（損壞、欠款等，沒有填 0）',t:'number',v:0,s:'0.01'},{k:'reason',l:'扣除原因（只用在給租客的訊息）'}],'計算');if(!v)return;
+ const ded=v.ded||0,net=Math.round((dep-ded)*100)/100;if(net<0)return toast('扣除金額不能超過押金',1);
+ if(!confirm(`退還 ${rm(net)}（押金 ${rm(dep)} − 扣除 ${rm(ded)}）。\n確認後會：結束租約、房間改為空房、記入屋主報告的「押金退還」。\n實際轉帳要你自己做。`))return;
+ const mo=v.date.slice(0,7)+'-01';const cur=await call(sb.from('owner_monthly').select('*').eq('property_id',p.id).eq('month',mo).maybeSingle());
+ const lt=(await call(sb.from('owner_monthly').select('*').eq('property_id',p.id).lte('month',mo).order('month',{ascending:false}).limit(1)))[0]||{};
+ await call(sb.from('owner_monthly').upsert({property_id:p.id,month:mo,cleaning:lt.cleaning||0,management:lt.management||0,utilities:lt.utilities||0,internet:lt.internet||0,deposit_in:cur?.deposit_in||0,deposit_out:Number(cur?.deposit_out||0)+net}));
+ await call(sb.from('leases').update({status:'ended'}).eq('id',l.id));await call(sb.from('rooms').update({status:'available'}).eq('id',l.room_id));
+ const m=`${l.tenants.full_name} 你好，${p.unit} 租約已結束，押金 ${rm(dep)}${ded>0?`，扣除 ${rm(ded)}${v.reason?`（${v.reason}）`:''}`:''}，退還 ${rm(net)}，款項會轉到你提供的戶口，謝謝。— ROOMA LIVING`;
+ const d=note('已記錄退還押金',`<p>退還金額：<b>${rm(net)}</b>。請自行轉帳給租客。</p><textarea readonly>${esc(m)}</textarea><div class="row"><a class="g" style="padding:7px 12px;border-radius:8px;border:1px solid var(--line)" target="_blank" href="https://wa.me/${esc(l.tenants.phone)}?text=${encodeURIComponent(m)}">用 WhatsApp 通知租客</a></div>`);d.querySelector('[data-x]').onclick=()=>{d.remove();go('props')}};
+
+// 備份
+T.backup=async()=>{$('#main').innerHTML=`<div class="card"><b>資料備份</b><p class="mu">把所有紀錄匯出成一個 JSON 檔（房源、房間、租客、租約、帳單、付款提交、進賬、支出、屋主設定、公告、維修、操作紀錄）。身份證和收據圖片檔案不在裡面。建議每月月結後備份一次，保存在公司電腦和雲端兩處。</p><button class="b" data-a="dump">下載備份</button></div>`};
+A.dump=async()=>{const names=['properties','rooms','tenants','leases','bills','submissions','bank_txns','expenses','owner_monthly','announcements','maintenance','audit_log'];const o={exported_at:new Date().toISOString(),project:CFG.url};
+ for(const n of names){let all=[],from=0;for(;;){const d=await call(sb.from(n).select('*').range(from,from+999));all=all.concat(d);if(d.length<1000)break;from+=1000}o[n]=all}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download=`ROOMA備份-${today()}.json`;a.click();toast('備份已下載，共 '+names.reduce((s,n)=>s+o[n].length,0)+' 筆紀錄')};
+
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el&&A[el.dataset.a]){el.disabled=true;Promise.resolve(A[el.dataset.a](el)).catch(console.error).finally(()=>{el.disabled=false})}});
+boot();
+</script></body></html>
