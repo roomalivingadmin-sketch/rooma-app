@@ -48,7 +48,7 @@ const days=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
 const lf=(amt,due,paid)=>Math.round(amt*0.03*Math.min(Math.max(days(due,paid),0),7)*100)/100;
 const sb=supabase.createClient(CFG.url,CFG.anon);
 const BED={single:25,double:30};
-const PUR={booking:'訂金',rent:'租金',aircon:'冷氣充值',movein:'入住費用'};
+const PUR={booking:'訂金',rent:'租金',aircon:'冷氣充值',movein:'入住費用',deduct:'押金扣除'};
 const ITEM={deposit:'押金',contract:'合同費',bedsheet:'床單',pillow:'枕頭'};
 const itemsTxt=x=>x?Object.entries(x).map(([k,v])=>`${ITEM[k]} ${rm(v)}`).join('、'):'';
 const copyText=async t=>{try{await navigator.clipboard.writeText(t);return true}catch(e){}try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(e){return false}};
@@ -177,10 +177,10 @@ A.reject=async el=>{const v=await ask('退回付款',[{k:'reason',l:'原因（�
 /* 進賬 */
 T.ledger=async(m)=>{m=m||ym(today());const a=m+'-01',nx=new Date(+m.slice(0,4),+m.slice(5,7),1),b=nx.toLocaleDateString('en-CA');
  const x=await call(sb.from('bank_txns').select('*,bills(period),leases(rooms(name,properties(unit)),tenants(full_name))').gte('bank_date',a).lt('bank_date',b).order('bank_date'));
- const sum=k=>x.reduce((s,r)=>s+Number(r[k]),0);window._led=x;
+ const bk=x.filter(r=>r.purpose!=='deduct'),dd=x.filter(r=>r.purpose==='deduct');const sum=k=>bk.reduce((s,r)=>s+Number(r[k]),0);window._led=x;
  $('#main').innerHTML=`<div class="row no-print"><input type="month" id="lm" value="${m}" style="width:auto"><button class="g" id="lcsv">匯出 CSV</button><button class="g" id="limp">匯入銀行月結單（CSV）對帳</button><input type="file" id="lfile" accept=".csv,text/csv" hidden></div>
- <div class="grid" style="margin:10px 0"><div class="kpi"><small>進賬合計</small><div>${rm(sum('amount'))}</div></div><div class="kpi"><small>其中逾期費</small><div>${rm(sum('late_fee'))}</div></div><div class="kpi"><small>筆數</small><div>${x.length}</div></div></div>
- <div class="card"><table><tr><th>入帳日期</th><th>單位／房間</th><th>租客</th><th>類別</th><th>銀行參考</th><th class="num">金額</th><th class="num">逾期費</th><th>已對銀行</th><th></th></tr>${x.map(r=>`<tr><td>${fd(r.bank_date)}</td><td>${esc(r.leases.rooms.properties.unit)} ${esc(r.leases.rooms.name)}</td><td>${esc(r.leases.tenants.full_name)}</td><td>${PUR[r.purpose]}${r.items?`<div class="mu">${itemsTxt(r.items)}</div>`:''}</td><td>${esc(r.bank_ref)}</td><td class="num">${rm(r.amount)}</td><td class="num">${rm(r.late_fee)}</td><td><input type="checkbox" style="width:auto" data-m="${r.id}" ${r.matched?'checked':''}></td><td><button class="g" data-a="receipt" data-id="${r.id}">收據</button></td></tr>`).join('')||'<tr><td colspan=9 class="mu">這個月沒有進賬</td></tr>'}</table></div>`;
+ <div class="grid" style="margin:10px 0"><div class="kpi"><small>銀行進賬合計</small><div>${rm(sum('amount'))}</div></div><div class="kpi"><small>其中逾期費</small><div>${rm(sum('late_fee'))}</div></div><div class="kpi"><small>押金扣除（內部記帳收入）</small><div>${rm(dd.reduce((s,r)=>s+Number(r.amount),0))}</div></div><div class="kpi"><small>筆數</small><div>${x.length}</div></div></div>
+ <div class="card"><table><tr><th>入帳日期</th><th>單位／房間</th><th>租客</th><th>類別</th><th>銀行參考</th><th class="num">金額</th><th class="num">逾期費</th><th>已對銀行</th><th></th></tr>${x.map(r=>`<tr><td>${fd(r.bank_date)}</td><td>${esc(r.leases.rooms.properties.unit)} ${esc(r.leases.rooms.name)}</td><td>${esc(r.leases.tenants.full_name)}</td><td>${PUR[r.purpose]}${r.items?`<div class="mu">${itemsTxt(r.items)}</div>`:''}</td><td>${esc(r.bank_ref)}</td><td class="num">${rm(r.amount)}</td><td class="num">${rm(r.late_fee)}</td><td>${r.purpose==='deduct'?'<span class="mu">內部記帳</span>':`<input type="checkbox" style="width:auto" data-m="${r.id}" ${r.matched?'checked':''}>`}</td><td>${r.purpose==='deduct'?'':`<button class="g" data-a="receipt" data-id="${r.id}">收據</button>`}</td></tr>`).join('')||'<tr><td colspan=9 class="mu">這個月沒有進賬</td></tr>'}</table></div>`;
  $('#lm').onchange=e=>T.ledger(e.target.value);
  $('#limp').onclick=()=>$('#lfile').click();$('#lfile').onchange=async e=>{if(e.target.files[0])importStmt(await e.target.files[0].text())};
  $('#lcsv').onclick=()=>{const rows=[['入帳日期','單位','房間','租客','類別','銀行參考','金額','逾期費','已對銀行'],...x.map(r=>[fd(r.bank_date),r.leases.rooms.properties.unit,r.leases.rooms.name,r.leases.tenants.full_name,PUR[r.purpose]+(r.items?'（'+itemsTxt(r.items)+'）':''),r.bank_ref,r.amount,r.late_fee,r.matched?'是':'否'])];
