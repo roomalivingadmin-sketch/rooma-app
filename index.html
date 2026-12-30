@@ -159,7 +159,7 @@ async function boot(){
  if(!session)return loginPage();
  const p=await sb.from('profiles').select('role,full_name').eq('id',session.user.id).maybeSingle();
  if(!p.data)return $('#app').innerHTML=authTop()+`<div class="card login"><h2>帐号尚未开通</h2><p class="mu">请联络 ROOMA。</p><button class="g" onclick="out()">登出</button></div>`;
- ME=p.data;ME.id=session.user.id;ME.role==='admin'?adminShell():tenantShell();
+ ME=p.data;ME.id=session.user.id;ME.role==='admin'?(adminShell(),mntBadge()):tenantShell();
 }
 async function out(){await sb.auth.signOut();location.href=location.pathname}
 function loginPage(){$('#app').innerHTML=authTop()+`<form class="card login" id="lf"><label>手机号码（租客）或 Email（管理员）<input name="id" required autocomplete="username"></label><label>密码<input name="pw" type="password" required autocomplete="current-password"></label><div class="row"><button>登入</button></div></form>`;
@@ -494,9 +494,19 @@ A.rmAnnMedia=async el=>{if(!confirm(L('确定移除这个档案？','Remove this
 A.delAnn=async el=>{if(!confirm(L('确定删除？租客也会看不到。','Delete this item? Tenants will no longer see it.')))return;const x=await call(sb.from('announcements').select('*').eq('id',el.dataset.id).single());const paths=annMedia(x).map(m=>m.path);await call(sb.from('announcements').delete().eq('id',x.id));if(paths.length)await sb.storage.from('announcements').remove(paths);go('ann')};
 
 /* 维修 */
-T.mnt=async()=>{const m=await call(sb.from('maintenance').select('*,tenants(full_name,phone),rooms(name,properties(unit))').order('created_at',{ascending:false}));
- $('#main').innerHTML=m.length?`<div class="card"><table><tr><th>日期</th><th>房间</th><th>租客</th><th>问题</th><th>状态</th></tr>${m.map(x=>`<tr><td>${fd(x.created_at)}</td><td>${x.rooms?esc(x.rooms.properties.unit)+' '+esc(x.rooms.name):''}</td><td>${esc(x.tenants.full_name)}</td><td>${esc(x.issue)}</td><td><select data-mid="${x.id}" style="width:auto">${[['open','待处理'],['working','处理中'],['done','完成']].map(o=>`<option value="${o[0]}" ${o[0]===x.status?'selected':''}>${o[1]}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`:'<p class="mu">没有维修纪录。</p>';
- $('#main').onchange=async e=>{const id=e.target.dataset?.mid;if(id){await call(sb.from('maintenance').update({status:e.target.value}).eq('id',id));toast('已更新')}}};
+const MST={open:['待处理','Open'],working:['处理中','In progress'],done:['完成','Done']};
+const mst=k=>L(MST[k][0],MST[k][1]);
+T.mnt=async()=>{const m=await call(sb.from('maintenance').select('*,tenants(full_name,phone),rooms(name,properties(unit))').order('created_at',{ascending:false}));window._mnt=m;
+ const rows=l=>l.map(x=>`<tr><td>${fd(x.created_at)}</td><td>${x.rooms?esc(x.rooms.properties.unit)+' '+esc(x.rooms.name):'<span class="mu">?</span>'}</td><td>${esc(x.tenants.full_name)}<div class="mu">${esc(x.tenants.phone||'')}</div></td><td style="white-space:pre-wrap">${esc(x.issue)}${(x.photos||[]).length?`<div>${x.photos.map((p,i)=>`<a href="#" data-a="mntPhoto" data-p="${esc(p)}">📷${i+1}</a>`).join(' ')}</div>`:''}</td><td><span class="tag ${x.status==='done'?'ok':x.status==='working'?'go':''}">${mst(x.status)}</span>${x.scheduled_on?`<div class="mu">${L('安排','Scheduled')}: ${fd(x.scheduled_on)}${x.technician?' · '+esc(x.technician):''}</div>`:''}${x.admin_note?`<div class="mu">${esc(x.admin_note)}</div>`:''}${x.done_on?`<div class="mu">${L('完成','Done')}: ${fd(x.done_on)}</div>`:''}</td><td><button class="b" data-a="mntEdit" data-id="${x.id}">${L('安排／更新','Arrange / update')}</button>${x.status!=='done'?`<button class="g" data-a="mntDone" data-id="${x.id}">${L('标记完成','Mark done')}</button>`:''}</td></tr>`).join('');
+ const head=`<tr><th>${L('日期','Date')}</th><th>${L('房间','Room')}</th><th>${L('租客','Tenant')}</th><th>${L('问题','Issue')}</th><th>${L('状态／安排','Status / schedule')}</th><th></th></tr>`;
+ const op=m.filter(x=>x.status!=='done'),dn=m.filter(x=>x.status==='done');
+ $('#main').innerHTML=m.length?`<div class="card"><b>${L('未完成','Open')} (${op.length})</b>${op.length?`<table>${head}${rows(op)}</table>`:`<p class="mu">${L('没有待处理的报修','Nothing open')}</p>`}</div>${dn.length?`<div class="card"><b>${L('已完成','Completed')} (${dn.length})</b><table>${head}${rows(dn)}</table></div>`:''}`:`<p class="mu">${L('没有维修纪录。租客在自己的帐号按“提交维修”，这里就会出现。','No repair requests yet. When a tenant submits one from their account it appears here.')}</p>`};
+A.mntPhoto=el=>view('proofs',el.dataset.p);
+A.mntEdit=async el=>{const x=window._mnt.find(y=>y.id===el.dataset.id);const v=await ask(L('维修安排 · ','Repair arrangement · ')+(x.rooms?x.rooms.properties.unit+' '+x.rooms.name:''),[{k:'status',l:L('状态','Status'),t:'select',v:x.status,o:Object.keys(MST).map(k=>[k,mst(k)])},{k:'scheduled_on',l:L('安排维修日期','Scheduled date'),t:'date',v:x.scheduled_on},{k:'technician',l:L('维修人员／公司（含电话）','Technician / vendor (with phone)'),v:x.technician},{k:'admin_note',l:L('给租客的备注（租客看得到）','Note to tenant (tenant can see)'),t:'textarea',v:x.admin_note}],L('储存','Save'));if(!v)return;
+ const row={status:v.status,scheduled_on:v.scheduled_on||null,technician:(v.technician||'').trim()||null,admin_note:(v.admin_note||'').trim()||null};if(v.status==='done'&&!x.done_on)row.done_on=today();if(v.status!=='done')row.done_on=null;
+ await call(sb.from('maintenance').update(row).eq('id',x.id));toast(L('已更新','Updated'));go('mnt');mntBadge()};
+A.mntDone=async el=>{if(!confirm(L('标记为已完成？','Mark as done?')))return;await call(sb.from('maintenance').update({status:'done',done_on:today()}).eq('id',el.dataset.id));toast(L('已完成','Done'));go('mnt');mntBadge()};
+const mntBadge=async()=>{try{const{count}=await sb.from('maintenance').select('id',{count:'exact',head:true}).eq('status','open');const b=document.querySelector('nav button[data-tab="mnt"]');if(b){b.querySelector('.bd')?.remove();if(count)b.insertAdjacentHTML('beforeend',` <span class="bd" style="background:#d33;color:#fff;border-radius:9px;padding:0 6px;font-size:11px">${count}</span>`)}}catch(e){}};
 
 /* ---------- tenant ---------- */
 async function tenantShell(){$('#app').innerHTML=`<header>${brand()}<nav></nav><div class="hr">${langSw()}<button class="g" onclick="out()">登出</button></div></header><main id="main"><p class="mu">载入中…</p></main>`;
@@ -512,14 +522,16 @@ async function tenantShell(){$('#app').innerHTML=`<header>${brand()}<nav></nav><
   ${subs.filter(s=>s.status==='rejected').slice(0,3).map(s=>`<div class="mu" style="margin-top:8px">${L('退回：','Rejected: ')}${esc(s.reason||'')}</div>`).join('')}
   ${l?`<div class="mu" style="margin-top:10px">${L('逾期次日起每日 3%，最多 7 天。','Late fee: 3% of the monthly rent per day from the day after the due date, up to 7 days.')}</div>`:''}</div>
  </div><div>
-  <div class="card"><div class="row" style="margin:0 0 10px"><b class="ct">报修</b><button class="g" data-a="fix">提交维修</button></div>${mn.map(m=>`<div class="mu" style="padding:5px 0;border-bottom:1px dashed var(--line)">${fd(m.created_at)} ${esc(m.issue)} — ${({open:'待处理',working:'处理中',done:'完成'})[m.status]}</div>`).join('')||`<div class="mu">${L('没有维修纪录','No repair requests')}</div>`}</div>
+  <div class="card"><div class="row" style="margin:0 0 10px"><b class="ct">报修</b><button class="g" data-a="fix">提交维修</button></div>${mn.map(m=>`<div style="padding:7px 0;border-bottom:1px dashed var(--line)"><span class="mu">${fd(m.created_at)}</span> <span class="tag ${m.status==='done'?'ok':m.status==='working'?'go':''}">${mst(m.status)}</span><div style="white-space:pre-wrap">${esc(m.issue)}</div>${m.scheduled_on?`<div class="mu">${L('安排维修日期','Scheduled')}: ${fd(m.scheduled_on)}${m.technician?' · '+esc(m.technician):''}</div>`:''}${m.admin_note?`<div class="mu">${L('管理员备注','Note')}: ${esc(m.admin_note)}</div>`:''}${m.done_on?`<div class="mu">${L('完成日期','Completed')}: ${fd(m.done_on)}</div>`:''}</div>`).join('')||`<div class="mu">${L('没有维修纪录','No repair requests')}</div>`}</div>
   ${ann.map(x=>`<div class="card"><span class="tag go">${x.kind==='ad'?L('广告','Ad'):L('公告','Notice')}</span> <b>${esc(x.title)}</b><div style="white-space:pre-wrap">${esc(x.body||'')}</div>${annHTML(x,0)}</div>`).join('')}
  </div></div>`}
 A.pay=async()=>{const{t,bills,subs}=window._t;const pend=new Set(subs.filter(s=>s.status==='pending').map(s=>s.bill_id));const open=bills.filter(b=>b.status==='unpaid'&&!pend.has(b.id));if(!open.length)return toast('没有需要付款的帐单');
  const v=await ask('提交付款',[{k:'bill_id',l:'月份',t:'select',o:open.map(b=>[b.id,`${ym(b.period)} · ${rm(b.amount)}`])},{k:'paid_on',l:'付款日期',t:'date',v:today(),r:1},{k:'bank_ref',l:'银行参考编号',r:1},{k:'proof',l:'付款收据（图片或 PDF，5MB 内）',t:'file'}],'提交');if(!v)return;
  const row={bill_id:v.bill_id,paid_on:v.paid_on,bank_ref:v.bank_ref,tenant_id:t.id};if(v.proof[0])row.proof_path=await up('proofs',t.id,v.proof[0]);
  await call(sb.from('submissions').insert(row));toast('已提交，等待 ROOMA 核实');tenantShell()};
-A.fix=async()=>{const v=await ask('提交维修',[{k:'issue',l:'问题描述',t:'textarea',r:1}],'提交');if(!v)return;await call(sb.from('maintenance').insert({issue:v.issue,tenant_id:window._t.t.id,room_id:null}));toast('已提交');tenantShell()};
+A.fix=async()=>{const v=await ask(L('提交维修','Report a repair'),[{k:'issue',l:L('问题描述（请寫清楚是什麼、在哪里）','Describe the problem (what and where)'),t:'textarea',r:1},{k:'photos',l:L('照片（可选，最多 4 张，每张 5MB 内）','Photos (optional, up to 4, 5MB each)'),t:'file',m:1,a:'image/*'}],L('提交','Submit'));if(!v)return;
+ if(v.photos.length>4)return toast(L('最多 4 张照片','Max 4 photos'),1);const ph=[];try{for(const f of v.photos){if(!f.type.startsWith('image/')){toast(L('只能放照片','Photos only'),1);return}ph.push(await up('proofs',window._t.t.id,f))}}catch(e){return}
+ const r=await sb.from('maintenance').insert({issue:v.issue,tenant_id:window._t.t.id,photos:ph});if(r.error){if(ph.length)await sb.storage.from('proofs').remove(ph);return toast(r.error.message,1)}toast(L('已提交，管理员会安排','Submitted — we will arrange it'));tenantShell()};
 
 /* ---------- Phase 2 ---------- */
 // 催租：只产生 WhatsApp 连结，由你按下才会传出
